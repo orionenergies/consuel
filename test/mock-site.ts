@@ -16,6 +16,10 @@ const PAGE = /* html */ `<!doctype html><html><head><meta charset="utf-8"><title
   ion-button,button,.btn{display:inline-block;padding:6px 12px;border:1px solid #333;cursor:pointer;margin:4px}
   ion-select-popover{position:fixed;top:100px;left:300px;background:#eee;border:1px solid #000;padding:4px;z-index:10}
   #axeptio_overlay{position:fixed;inset:0;z-index:1000}
+  app-puissance-installee-modal{position:fixed;inset:0;z-index:40;background:rgba(255,255,255,.92)}
+  app-puissance-installee-modal ion-button[fill="clear"]{position:absolute;left:24px;bottom:24px}
+  app-puissance-installee-modal ion-button[fill="solid"]{position:absolute;right:24px;bottom:24px;width:180px;height:48px;display:flex;align-items:center}
+  app-puissance-installee-modal ion-icon[name="24-check"]{width:24px;height:24px}
   #axeptio_overlay .needsclick{position:absolute;inset:0}
   #axeptio_overlay .axeptio-non-merci{position:relative;z-index:2;display:inline-block;margin:8px;background:#fff}
   ion-item{display:block;padding:4px;cursor:pointer}
@@ -234,6 +238,22 @@ const views = {
     ],'ion-popover');
     sel('typeProductionIdId','production',[['Photovoltaïque sans protection DC','Eolien','Cogénération','Biomasse','Hydraulique','Photovoltaïque avec protection DC']],'ion-popover');
     inputs(['puissanceInstallee','nomAttestation']);
+    document.querySelector('[formcontrolname=puissanceInstallee] input').addEventListener('blur', () => {
+      if (document.querySelector('app-puissance-installee-modal')) return;
+      const modal = document.createElement('app-puissance-installee-modal');
+      modal.className = 'ion-page';
+      modal.innerHTML = '<h2 id="puissance-installee-modal-titre">Confirmation de la puissance installée</h2>'
+        + '<ion-button fill="clear"><ion-icon name="24-retirer" aria-label="24 retirer"></ion-icon><ion-text>Non</ion-text></ion-button>'
+        + '<ion-button fill="solid"><ion-icon name="24-check" aria-label="24 check"></ion-icon><ion-text>Oui</ion-text></ion-button>';
+      document.body.appendChild(modal);
+      modal.querySelector('ion-button[fill="clear"]').addEventListener('click', () => log('puissance', { choice: 'non' }));
+      modal.querySelector('ion-button[fill="solid"]').addEventListener('click', (ev) => {
+        const r = ev.currentTarget.getBoundingClientRect();
+        const center = Math.abs(ev.clientX - (r.left + r.width / 2)) <= 12 && Math.abs(ev.clientY - (r.top + r.height / 2)) <= 12;
+        log('puissance', { choice: 'oui', center });
+        modal.remove();
+      });
+    });
     document.querySelectorAll('ion-item.tension').forEach((item, i) => {
       item.querySelector('ion-radio').addEventListener('click', (ev) => ev.stopPropagation());
       item.addEventListener('click', () => log('radio', {index: i}));
