@@ -37,12 +37,18 @@ function mountAxeptio(){
   const overlay = document.createElement('div');
   overlay.id = 'axeptio_overlay';
   overlay.className = 'axeptio_mount';
-  overlay.innerHTML = '<div class="needsclick"></div><span class="axeptio-non-merci">Non merci</span>';
-  document.body.appendChild(overlay);
-  overlay.querySelector('.axeptio-non-merci').addEventListener('click', () => {
+  const host = document.createElement('div');
+  host.className = 'needsclick';
+  overlay.appendChild(host);
+  const root = host.attachShadow({ mode: 'open' });
+  const btn = document.createElement('button');
+  btn.textContent = 'Non merci';
+  btn.addEventListener('click', () => {
     log('axeptio', {});
     overlay.remove();
   });
+  root.appendChild(btn);
+  document.body.appendChild(overlay);
 }
 
 function openPopover(host, name, levels, onDone, tag){

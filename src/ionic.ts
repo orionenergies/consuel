@@ -59,11 +59,42 @@ async function clickNonMerci(scope: ClickScope): Promise<boolean> {
   return false;
 }
 
+// Le widget Axeptio est dans le shadow root ouvert de `.needsclick`.
+// Ce shadow n'est pas vu par les locators Playwright, et `#axeptio_overlay` a une hauteur nulle :
+// il n'est donc pas « visible » et un handler sur cet id ne se déclenche pas.
+const CLICK_SHADOW_NON_MERCI = `(() => {
+  const label = /^\\s*non merci\\s*$/i;
+  const roots = [];
+  const collect = (el) => { if (el && el.shadowRoot) roots.push(el.shadowRoot); };
+  const overlay = document.querySelector('#axeptio_overlay');
+  if (!overlay) return false;
+  collect(overlay);
+  overlay.querySelectorAll('*').forEach(collect);
+  for (const root of roots) {
+    const btn = [...root.querySelectorAll('button, [role="button"], a')].find((el) =>
+      label.test(((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()))
+    );
+    if (!btn) continue;
+    btn.click();
+    return true;
+  }
+  return false;
+})()`;
+
+async function clickAxeptioShadow(page: Page): Promise<boolean> {
+  const closed = await page.evaluate(CLICK_SHADOW_NON_MERCI).catch(() => false);
+  if (!closed) return false;
+  info('Bannière Axeptio fermée', { bouton: 'Non merci' });
+  return true;
+}
+
 /**
- * Ferme le calque cookies dès que `#axeptio_overlay` est visible.
- * « Non merci » n'est pas toujours un bouton : le clic part de la ligne qui porte ce texte.
+ * Ferme le widget cookies Axeptio.
+ * Le bouton « Non merci » est dans le shadow root de `.needsclick`, sous `#axeptio_overlay`.
  */
 export async function dismissAxeptioOverlay(page: Page): Promise<boolean> {
+  if (await clickAxeptioShadow(page)) return true;
+
   const overlay = page.locator('#axeptio_overlay').first();
   if (!(await overlay.isVisible().catch(() => false))) return false;
   if (await clickNonMerci(overlay)) return true;
@@ -75,15 +106,19 @@ export async function dismissAxeptioOverlay(page: Page): Promise<boolean> {
     if (await clickNonMerci(frame)) return true;
   }
 
-  warn('Calque axeptio_overlay visible, bouton « Non merci » introuvable');
+  warn('Calque axeptio_overlay présent, bouton « Non merci » introuvable');
   return false;
 }
 
-/** Avant chaque action, ferme Axeptio si son calque recouvre la page. */
+/** Avant chaque action, ferme Axeptio si son widget est présent. */
 export async function watchAxeptioOverlay(page: Page): Promise<void> {
-  await page.addLocatorHandler(page.locator('#axeptio_overlay'), async () => {
+  const dismiss = async () => {
     await dismissAxeptioOverlay(page);
-  });
+  };
+  await page.addLocatorHandler(page.locator('#axeptio_overlay'), dismiss);
+  // Le montage Axeptio a souvent une hauteur nulle : le handler ci-dessus ne part pas.
+  // `body` est toujours visible, donc le contrôle a lieu avant chaque action.
+  await page.addLocatorHandler(page.locator('body'), dismiss, { noWaitAfter: true });
 }
 
 /** Ferme la bannière cookies si elle est présente (non bloquant). */
