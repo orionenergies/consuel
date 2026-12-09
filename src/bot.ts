@@ -18,6 +18,7 @@ import {
   looseRegex,
   norm,
   settle,
+  waitForPageReady,
 } from './ionic';
 import * as logger from './logger';
 import type { Job } from './schema';
@@ -143,8 +144,10 @@ export async function runJob(job: Job): Promise<RunResult> {
 
     const workflow = async (): Promise<RunResult> => {
       await step('1. Connexion', async () => {
-        await p.goto(`${config.baseUrl}/connexion`, { waitUntil: 'domcontentloaded' });
-        await settle(p);
+        await p.goto(`${config.baseUrl}/connexion`, { waitUntil: 'load' });
+        await waitForPageReady(p);
+        await p.locator('ion-button.connexion').waitFor({ state: 'visible' });
+        logger.info('Page de connexion chargée');
         await dismissCookieBanner(p);
         await fillField(p, 'identifiant', login);
         await fillField(p, 'password', password);
@@ -155,7 +158,7 @@ export async function runJob(job: Job): Promise<RunResult> {
           const msg = (await p.locator('ion-toast, ion-alert, .error, .erreur').allInnerTexts().catch(() => [])).join(' ').trim();
           throw new Error(`Échec de la connexion${msg ? ` : ${msg}` : ''}`);
         }
-        await settle(p);
+        await waitForPageReady(p);
         await dismissCookieBanner(p);
       });
 
