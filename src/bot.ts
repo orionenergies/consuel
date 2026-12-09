@@ -223,6 +223,7 @@ export async function runJob(job: Job): Promise<RunResult> {
 
         const powerType = await fieldInputType(p, 'puissanceInstallee');
         await fillField(p, 'puissanceInstallee', formatPower(job.injectedPower, powerType));
+        await confirmInstalledPower(p);
         await p.locator('ion-item').filter({ hasText: looseRegex('Inférieure ou égale') }).first().click();
         const toggle = p.locator('ion-toggle[formcontrolname="statutRapportOrganismeInspection"]').first();
         await toggle.waitFor({ state: 'visible' });
@@ -301,6 +302,26 @@ export async function runJob(job: Job): Promise<RunResult> {
  * L'icône ne reçoit pas le pointeur : le clic doit partir du bouton (bouton natif du shadow DOM).
  * « Étape suivante » est déjà visible, mais il reste désactivé tant que ce « + » n'a pas été cliqué.
  */
+/** Confirme la puissance si la modal « Êtes-vous sûr » s'ouvre. Le clic vise le centre du bouton Oui. */
+async function confirmInstalledPower(page: Page): Promise<void> {
+  const modal = page.locator('app-puissance-installee-modal');
+  const opened = await modal
+    .waitFor({ state: 'visible', timeout: 2_500 })
+    .then(() => true)
+    .catch(() => false);
+  if (!opened) return;
+
+  const oui = modal.locator('ion-button[fill="solid"]:has(ion-icon[name="24-check"])').first();
+  await oui.waitFor({ state: 'visible' });
+  await oui.scrollIntoViewIfNeeded();
+  const box = await oui.boundingBox();
+  if (!box) throw new Error('Bouton Oui de la puissance installée introuvable');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(300);
+  await modal.waitFor({ state: 'hidden', timeout: 5_000 });
+  logger.info('Puissance installée confirmée');
+}
+
 async function clickAttestationPlus(page: Page, hybrid: boolean): Promise<void> {
   const zone = hybrid ? 'violette' : 'bleue';
   const cls = hybrid ? 'consuel-attestation-violet' : 'consuel-attestation-bleu';

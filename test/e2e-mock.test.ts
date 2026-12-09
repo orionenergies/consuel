@@ -72,7 +72,11 @@ test('workflow complet sur le faux site', { timeout: 120_000 }, async () => {
   ]);
   assert.deepEqual(ev('select').find((e) => e.name === 'production')?.path, ['Photovoltaïque avec protection DC']);
   assert.equal(field('puissanceInstallee'), '99.5');
+  const puissanceOui = ev('puissance').find((e) => e.choice === 'oui');
+  assert.equal(puissanceOui?.center, true);
+  assert.equal(ev('puissance').filter((e) => e.choice === 'non').length, 0);
   assert.equal(ev('radio').length, 1);
+  assert.ok(Number(ev('radio')[0].at) - Number(puissanceOui?.at) >= 300);
   assert.equal(ev('radio')[0].index, 0);
   assert.equal(ev('check').filter((e) => e.name === 'statutRapport').length, 1);
   assert.equal(ev('file')[0].name, 'dre.pdf');
