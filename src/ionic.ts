@@ -36,6 +36,13 @@ export async function settle(page: Page, timeout = 15_000): Promise<void> {
     .catch(() => undefined);
 }
 
+/** Attend la fin du chargement : événement load, document complet, réseau calme, plus de ion-loading. */
+export async function waitForPageReady(page: Page, timeout = 30_000): Promise<void> {
+  await page.waitForLoadState('load', { timeout });
+  await page.waitForFunction('document.readyState === "complete"', undefined, { timeout });
+  await settle(page, timeout);
+}
+
 const NON_MERCI = /^\s*non merci\s*$/i;
 
 type ClickScope = Page | Frame | FrameLocator | Locator;
