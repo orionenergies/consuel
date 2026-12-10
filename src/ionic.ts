@@ -71,9 +71,14 @@ const CLICK_SHADOW_NON_MERCI = `(() => {
   collect(overlay);
   overlay.querySelectorAll('*').forEach(collect);
   for (const root of roots) {
-    const btn = [...root.querySelectorAll('button, [role="button"], a')].find((el) =>
-      label.test(((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()))
-    );
+    const btn = [...root.querySelectorAll('button, [role="button"], a')].find((el) => {
+      const text = (el.innerText || '').replace(/\\s+/g, ' ').trim();
+      if (!label.test(text)) return false;
+      const box = el.getBoundingClientRect();
+      if (box.width < 8 || box.height < 8) return false;
+      const style = getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none' && style.opacity !== '0';
+    });
     if (!btn) continue;
     btn.click();
     return true;

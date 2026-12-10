@@ -1,6 +1,6 @@
 import { promises as dns } from 'node:dns';
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, open, rm } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,6 +72,28 @@ function fileNameFrom(url: URL, contentDisposition: string | null, contentType: 
   return name;
 }
 
+/** PDF, JPEG ou PNG, d'après les premiers octets (pas l'extension ni le type annoncé). */
+export function isAcceptedDre(head: Buffer): boolean {
+  if (head.length >= 5 && head.subarray(0, 5).toString('latin1') === '%PDF-') return true;
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return true;
+  return (
+    head.length >= 8 &&
+    head[0] === 0x89 &&
+    head[1] === 0x50 &&
+    head[2] === 0x4e &&
+    head[3] === 0x47 &&
+    head[4] === 0x0d &&
+    head[5] === 0x0a &&
+    head[6] === 0x1a &&
+    head[7] === 0x0a
+  );
+}
+
+function isHtml(head: Buffer): boolean {
+  const start = head.subarray(0, 32).toString('latin1').trimStart().toLowerCase();
+  return start.startsWith('<!doctype') || start.startsWith('<html') || start.startsWith('<');
+}
+
 export interface DownloadedFile {
   filePath: string;
   fileName: string;
@@ -117,6 +139,19 @@ export async function downloadDre(rawUrl: string): Promise<DownloadedFile> {
   try {
     await pipeline(Readable.fromWeb(res.body as never), limiter, createWriteStream(filePath));
     if (bytes === 0) throw new Error('Le DRE téléchargé est vide');
+    const handle = await open(filePath, 'r');
+    const head = Buffer.alloc(32);
+    await handle.read(head, 0, 32, 0);
+    await handle.close();
+    if (!isAcceptedDre(head)) {
+      const announced = res.headers.get('content-type') ?? 'inconnu';
+      const detail = isHtml(head)
+        ? 'Le contenu est une page web, pas le document.'
+        : 'Le contenu n\'est pas un PDF, PNG ou JPEG.';
+      throw new Error(
+        `DRE refusé : ${detail} Type annoncé : ${announced}. L'URL doit pointer vers le fichier lui-même, pas vers une page Airtable.`,
+      );
+    }
   } catch (err) {
     await cleanup();
     throw err;
