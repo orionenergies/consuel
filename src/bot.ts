@@ -211,27 +211,44 @@ export async function runJob(job: Job): Promise<RunResult> {
       });
 
       await step('8. Formulaire de l\'attestation', async () => {
-        await chooseOption(p, await selectControl(p, 'typologieTypeId'), [typologieFor(job.projectType)]);
-        await chooseOption(p, await selectControl(p, 'selectedSiteId', 'app-select-multilevel'), [
-          'Autre',
-          'Agricole',
-          'Stockage – Entrepôt',
-        ]);
+        const typologie = typologieFor(job.projectType);
+        logger.info('Attestation : typologie', { choix: typologie });
+        await chooseOption(p, await selectControl(p, 'typologieTypeId'), [typologie]);
+        const sitePath = ['Autre', 'Agricole', 'Stockage – Entrepôt'];
+        logger.info('Attestation : site', { chemin: sitePath });
+        await chooseOption(p, await selectControl(p, 'selectedSiteId', 'app-select-multilevel'), sitePath);
         await settle(p);
-        await chooseOption(p, await selectControl(p, 'typeProductionIdId'), ['Photovoltaïque avec protection DC']);
+        const production = 'Photovoltaïque avec protection DC';
+        logger.info('Attestation : production', { choix: production });
+        await chooseOption(p, await selectControl(p, 'typeProductionIdId'), [production]);
         await settle(p);
 
         const powerType = await fieldInputType(p, 'puissanceInstallee');
-        await fillField(p, 'puissanceInstallee', formatPower(job.injectedPower, powerType));
+        const powerValue = formatPower(job.injectedPower, powerType);
+        await fillField(p, 'puissanceInstallee', powerValue);
+        const powerRead = await p
+          .locator('[formcontrolname="puissanceInstallee"] input')
+          .first()
+          .inputValue()
+          .catch(() => '');
+        logger.info('Attestation : puissance saisie', { valeur: powerValue, type: powerType, relu: powerRead });
         await confirmInstalledPower(p);
+        logger.info('Attestation : tension', { choix: 'Inférieure ou égale' });
         await p.locator('ion-item').filter({ hasText: looseRegex('Inférieure ou égale') }).first().click();
         const toggle = p.locator('ion-toggle[formcontrolname="statutRapportOrganismeInspection"]').first();
         await toggle.waitFor({ state: 'visible' });
-        if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+        const toggleBefore = await toggle.getAttribute('aria-checked');
+        if (toggleBefore !== 'true') await toggle.click();
+        const toggleAfter = await toggle.getAttribute('aria-checked');
+        logger.info('Attestation : toggle inspection', { avant: toggleBefore, apres: toggleAfter });
         await p.waitForTimeout(500);
+        logger.info('Attestation : import du DRE', { fichier: dre.fileName });
         await importInspectionFile(p, dre.filePath);
         await settle(p, 60_000);
-        await fillField(p, 'nomAttestation', `${job.plantCode} - Consuel`);
+        const attestationName = `${job.plantCode} - Consuel`;
+        logger.info('Attestation : nom', { valeur: attestationName });
+        await fillField(p, 'nomAttestation', attestationName);
+        logger.info('Attestation : Enregistrer');
         await clickByText(p, /^\s*enregistrer\s*$/i);
         await settle(p, 60_000);
       });
@@ -305,21 +322,65 @@ export async function runJob(job: Job): Promise<RunResult> {
 /** Confirme la puissance si la modal « Êtes-vous sûr » s'ouvre. Le clic vise le centre du bouton Oui. */
 async function confirmInstalledPower(page: Page): Promise<void> {
   const modal = page.locator('app-puissance-installee-modal');
+  logger.info('Attestation : attente de la modal puissance');
   const opened = await modal
     .waitFor({ state: 'visible', timeout: 2_500 })
     .then(() => true)
     .catch(() => false);
-  if (!opened) return;
+  if (!opened) {
+    const diag = await powerModalDiagnostics(page);
+    logger.warn('Attestation : modal puissance non visible après 2,5 s', diag);
+    return;
+  }
+
+  const buttonTexts = (await modal.locator('ion-button').allInnerTexts())
+    .map((t) => t.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  logger.info('Attestation : modal puissance visible', { boutons: buttonTexts });
 
   const oui = modal.locator('ion-button[fill="solid"]:has(ion-icon[name="24-check"])').first();
+  if ((await oui.count()) === 0) {
+    logger.warn('Attestation : bouton Oui introuvable dans la modal', { boutons: buttonTexts });
+    throw new Error('Bouton Oui de la puissance installée introuvable');
+  }
   await oui.waitFor({ state: 'visible' });
   await oui.scrollIntoViewIfNeeded();
   const box = await oui.boundingBox();
   if (!box) throw new Error('Bouton Oui de la puissance installée introuvable');
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2);
+  logger.info('Attestation : clic au centre de Oui', {
+    x,
+    y,
+    largeur: Math.round(box.width),
+    hauteur: Math.round(box.height),
+  });
+  await page.mouse.click(x, y);
   await page.waitForTimeout(300);
+  const stillVisible = await modal.isVisible().catch(() => false);
+  logger.info('Attestation : modal après le clic Oui', { encoreVisible: stillVisible });
   await modal.waitFor({ state: 'hidden', timeout: 5_000 });
-  logger.info('Puissance installée confirmée');
+  logger.info('Attestation : puissance confirmée');
+}
+
+async function powerModalDiagnostics(page: Page): Promise<Record<string, unknown>> {
+  const modals = await page
+    .evaluate(`(() => {
+      const nodes = [...document.querySelectorAll('app-puissance-installee-modal, ion-modal, #puissance-installee-modal-titre')];
+      return nodes.slice(0, 8).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          tag: el.tagName.toLowerCase(),
+          id: el.id || '',
+          hidden: el.hasAttribute('hidden') ? 'hidden' : (el.getAttribute('aria-hidden') || ''),
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 180),
+        };
+      });
+    })()`)
+    .catch(() => []);
+  return { elements: modals };
 }
 
 async function clickAttestationPlus(page: Page, hybrid: boolean): Promise<void> {
