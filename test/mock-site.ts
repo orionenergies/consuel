@@ -200,6 +200,7 @@ const views = {
     document.querySelector('.envoyer').addEventListener('click', () => { log('envoyer', {}); go('confirm'); });
   },
   form(){
+    history.pushState({}, '', '/mes-dossiers/dossier/1234567');
     h('<ion-select id="typologieTypeId">Choisir</ion-select>'
     + '<app-select-multilevel id="selectedSiteId">Choisir</app-select-multilevel>'
     + '<ion-select id="typeProductionIdId">Choisir</ion-select>'

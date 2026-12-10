@@ -33,7 +33,7 @@ Requête `POST /run` avec un corps JSON :
 
 ### Réponses
 
-- `200` : `{ "status": "success" | "dry_run", "plantCode", "durationMs", "steps": [...], "finalUrl" }`. Avec `debug: true`, ajoute `videoPath`, `videoBytes` et `videoBase64` (webm)
+- `200` : `{ "status": "success" | "dry_run", "plantCode", "dossierId", "durationMs", "steps": [...], "finalUrl" }`. `dossierId` est l'identifiant à 7 chiffres qui suit `/mes-dossiers/dossier/` dans l'URL du formulaire. Avec `debug: true`, ajoute `videoPath`, `videoBytes` et `videoBase64` (webm)
 - `400` : JSON d'entrée invalide (`status: "invalid_request"` et liste des erreurs)
 - `429` : un traitement est déjà en cours (un seul run à la fois par instance)
 - `500` : `{ "status": "error", "step", "message", "screenshotPath" }`. `step` indique l'étape du workflow en échec. Avec `debug: true`, la même vidéo est jointe
@@ -53,10 +53,8 @@ Requête `POST /run` avec un corps JSON :
 5. « Créer le dossier »
 6. « Mes attestations à envoyer »
 7. Ouverture de la ligne `.pagination-liste-element--ligne` (celle qui contient le `plantCode`, sinon la première)
-8. Formulaire de l'attestation. Chaque action est écrite dans les logs Cloud Run (`Attestation : …`) : typologie, site, production, puissance saisie et valeur relue, présence de la modal, boutons vus, coordonnées du clic Oui, tension, toggle, import, nom, Enregistrer. Ordre : `ion-select#typologieTypeId` (`role="button"`, options Bâtiment neuf, Bâtiment existant, Sans bâtiment), puis `app-select-multilevel#selectedSiteId`. Chaque niveau est une ligne `ion-item.ion-item-select` : Autre, puis Agricole, puis « Stockage – Entrepôt (silos céréales…) ». Les sous-listes dans `.overlay-hidden` sont ignorées. Ensuite `ion-select#typeProductionIdId` et la ligne « Photovoltaïque avec protection DC », `puissanceInstallee`. La modal `app-puissance-installee-modal` peut s'ouvrir un peu plus tard : avant chaque action suivante (tension, toggle, import, nom, Enregistrer, envoi, Confirmer, signature), le bot attend jusqu'à 2,5 s. Si elle est là, le clic vise le centre du bouton « Oui » (`ion-button[fill=solid]` avec `ion-icon[name="24-check"]`), puis 0,3 s. Ensuite la ligne `ion-item` « Inférieure ou égale », `ion-toggle[formcontrolname=statutRapportOrganismeInspection]`, puis 0,5 s et clic sur `.import-multiple-file-container` pour le DRE, `nomAttestation`, « Enregistrer »
-9. Case `.pagination-liste-element--checkbox` de la ligne, puis `.envoyer`
-10. « Confirmer » puis « Enregistrer ». Si `#axeptio_overlay` recouvre encore la page, « Non merci » est cliqué avant « Confirmer »
-11. Case « Je confirme » puis « Signer et envoyer »
+8. Formulaire de l'attestation. Chaque action est écrite dans les logs Cloud Run (`Attestation : …`) : typologie, site, production, puissance saisie et valeur relue, présence de la modal, boutons vus, coordonnées du clic Oui, tension, toggle, import, nom, Enregistrer. Ordre : `ion-select#typologieTypeId` (`role="button"`, options Bâtiment neuf, Bâtiment existant, Sans bâtiment), puis `app-select-multilevel#selectedSiteId`. Chaque niveau est une ligne `ion-item.ion-item-select` : Autre, puis Agricole, puis « Stockage – Entrepôt (silos céréales…) ». Les sous-listes dans `.overlay-hidden` sont ignorées. Ensuite `ion-select#typeProductionIdId` et la ligne « Photovoltaïque avec protection DC », `puissanceInstallee`. La modal `app-puissance-installee-modal` peut s'ouvrir un peu plus tard : avant chaque action suivante (tension, toggle, import, nom, Enregistrer), le bot attend jusqu'à 2,5 s. Si elle est là, le clic vise le centre du bouton « Oui » (`ion-button[fill=solid]` avec `ion-icon[name="24-check"]`), puis 0,3 s. Ensuite la ligne `ion-item` « Inférieure ou égale », `ion-toggle[formcontrolname=statutRapportOrganismeInspection]`, puis 0,5 s et clic sur `.import-multiple-file-container` pour le DRE, `nomAttestation`, « Enregistrer ». La réponse contient `dossierId`, les 7 chiffres qui suivent `https://www.monespaceconsuel.com/mes-dossiers/dossier/` dans l'URL du formulaire
+9. à 11. Désactivées en v1 (en commentaire dans `src/bot.ts`). Le dossier est enregistré et renvoyé pour être signé par un humain. L'envoi, la confirmation et « Signer et envoyer » ne sont pas exécutés
 
 Le fichier `src/bot.ts` contient le workflow, et `src/ionic.ts` les fonctions génériques (listes déroulantes Ionic, cases à cocher, upload).
 
@@ -82,7 +80,7 @@ npm run cli -- job.json             # ou exécution directe d'un JSON, sans serv
 curl -X POST http://localhost:8080/run -H 'content-type: application/json' -d @job.json
 ```
 
-Pour une première validation sur le vrai site, utiliser `"dryRun": true` avec `HEADLESS=false` : le bot fait tout sauf la signature finale (attention, les étapes 5 et 9 créent et envoient bien un dossier côté Consuel).
+La v1 s'arrête après l'enregistrement du formulaire (étape 8) et renvoie `dossierId`. L'étape 5 crée déjà le dossier côté Consuel. `"dryRun": true` ne change plus le parcours : les étapes d'envoi et de signature sont désactivées pour tout le monde.
 
 ## Tests
 
