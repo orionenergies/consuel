@@ -143,6 +143,12 @@ export async function runJob(job: Job): Promise<RunResult> {
     });
 
     const workflow = async (): Promise<RunResult> => {
+      let puissanceConfirmee = false;
+      const attendreModalPuissance = async (avant: string): Promise<void> => {
+        if (puissanceConfirmee) return;
+        puissanceConfirmee = await confirmInstalledPower(p, avant);
+      };
+
       await step('1. Connexion', async () => {
         await p.goto(`${config.baseUrl}/connexion`, { waitUntil: 'load' });
         await waitForPageReady(p);
@@ -232,9 +238,10 @@ export async function runJob(job: Job): Promise<RunResult> {
           .inputValue()
           .catch(() => '');
         logger.info('Attestation : puissance saisie', { valeur: powerValue, type: powerType, relu: powerRead });
-        await confirmInstalledPower(p);
+        await attendreModalPuissance('tension');
         logger.info('Attestation : tension', { choix: 'Inférieure ou égale' });
         await p.locator('ion-item').filter({ hasText: looseRegex('Inférieure ou égale') }).first().click();
+        await attendreModalPuissance('toggle inspection');
         const toggle = p.locator('ion-toggle[formcontrolname="statutRapportOrganismeInspection"]').first();
         await toggle.waitFor({ state: 'visible' });
         const toggleBefore = await toggle.getAttribute('aria-checked');
@@ -242,35 +249,43 @@ export async function runJob(job: Job): Promise<RunResult> {
         const toggleAfter = await toggle.getAttribute('aria-checked');
         logger.info('Attestation : toggle inspection', { avant: toggleBefore, apres: toggleAfter });
         await p.waitForTimeout(500);
+        await attendreModalPuissance('import du DRE');
         logger.info('Attestation : import du DRE', { fichier: dre.fileName });
         await importInspectionFile(p, dre.filePath);
         await settle(p, 60_000);
+        await attendreModalPuissance('nom');
         const attestationName = `${job.plantCode} - Consuel`;
         logger.info('Attestation : nom', { valeur: attestationName });
         await fillField(p, 'nomAttestation', attestationName);
+        await attendreModalPuissance('Enregistrer');
         logger.info('Attestation : Enregistrer');
         await clickByText(p, /^\s*enregistrer\s*$/i);
         await settle(p, 60_000);
       });
 
       await step('9. Envoi au Consuel', async () => {
+        await attendreModalPuissance('case à envoyer');
         const rows = p.locator('.pagination-liste-element--ligne');
         await rows.first().waitFor({ state: 'visible' });
         const idx = await rowIndexFor(rows, job.plantCode);
         await checkControl(p.locator('.pagination-liste-element--checkbox').nth(idx), 0);
+        await attendreModalPuissance('Envoyer');
         await p.locator('.envoyer').first().click();
         await settle(p, 60_000);
       });
 
       await step('10. Confirmation et enregistrement', async () => {
+        await attendreModalPuissance('Confirmer');
         await clickByText(p, /^\s*confirmer\s*$/i);
         await settle(p, 30_000);
+        await attendreModalPuissance('Enregistrer la confirmation');
         await clickByText(p, /^\s*enregistrer\s*$/i);
         await settle(p, 60_000);
       });
 
       const finalStep = dryRun ? '11. Je confirme (DRY RUN, pas de signature)' : '11. Signature et envoi';
       await step(finalStep, async () => {
+        await attendreModalPuissance('Je confirme');
         const confirmBox = p
           .locator('ion-checkbox, mat-checkbox, label')
           .filter({ hasText: looseRegex('Je confirme') })
@@ -279,6 +294,7 @@ export async function runJob(job: Job): Promise<RunResult> {
         await confirmBox.waitFor({ state: 'visible' });
         await checkControl(confirmBox, 0);
         if (dryRun) return;
+        await attendreModalPuissance('Signer et envoyer');
         await clickByText(p, 'Signer et envoyer');
         await settle(p, 60_000);
         await p.waitForTimeout(2_000);
@@ -320,17 +336,17 @@ export async function runJob(job: Job): Promise<RunResult> {
  * « Étape suivante » est déjà visible, mais il reste désactivé tant que ce « + » n'a pas été cliqué.
  */
 /** Confirme la puissance si la modal « Êtes-vous sûr » s'ouvre. Le clic vise le centre du bouton Oui. */
-async function confirmInstalledPower(page: Page): Promise<void> {
+async function confirmInstalledPower(page: Page, avant: string): Promise<boolean> {
   const modal = page.locator('app-puissance-installee-modal');
-  logger.info('Attestation : attente de la modal puissance');
+  logger.info('Attestation : attente de la modal puissance', { avant, delaiMs: 2_500 });
   const opened = await modal
     .waitFor({ state: 'visible', timeout: 2_500 })
     .then(() => true)
     .catch(() => false);
   if (!opened) {
     const diag = await powerModalDiagnostics(page);
-    logger.warn('Attestation : modal puissance non visible après 2,5 s', diag);
-    return;
+    logger.warn('Attestation : modal puissance non visible après 2,5 s', { avant, ...diag });
+    return false;
   }
 
   const buttonTexts = (await modal.locator('ion-button').allInnerTexts())
@@ -360,7 +376,8 @@ async function confirmInstalledPower(page: Page): Promise<void> {
   const stillVisible = await modal.isVisible().catch(() => false);
   logger.info('Attestation : modal après le clic Oui', { encoreVisible: stillVisible });
   await modal.waitFor({ state: 'hidden', timeout: 5_000 });
-  logger.info('Attestation : puissance confirmée');
+  logger.info('Attestation : puissance confirmée', { avant });
+  return true;
 }
 
 async function powerModalDiagnostics(page: Page): Promise<Record<string, unknown>> {
