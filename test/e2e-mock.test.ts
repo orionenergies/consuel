@@ -38,6 +38,7 @@ test('workflow complet sur le faux site', { timeout: 120_000 }, async () => {
 
   const result = await runJob(job);
   assert.equal(result.status, 'success');
+  assert.equal(result.dossierId, '1234567');
   assert.equal(result.videoPath, undefined);
 
   const ev = (type: string) => site.events.filter((e) => e.type === type);
@@ -84,12 +85,10 @@ test('workflow complet sur le faux site', { timeout: 120_000 }, async () => {
   assert.ok(Number(ev('file')[0].at) - toggleAt >= 500);
   assert.equal(field('nomAttestation'), 'PV001 - Consuel');
   assert.equal(ev('save').length, 1);
-  assert.deepEqual(ev('check').filter((e) => e.name === 'row1' && e.checked).length, 1);
-  assert.equal(ev('check').filter((e) => e.name === 'row0').length, 0);
-  assert.equal(ev('envoyer').length, 1);
-  assert.equal(ev('axeptio').length, 2);
-  assert.equal(ev('confirmer').length, 1);
-  assert.equal(ev('signed').length, 1);
+  assert.equal(ev('envoyer').length, 0);
+  assert.equal(ev('axeptio').length, 1);
+  assert.equal(ev('confirmer').length, 0);
+  assert.equal(ev('signed').length, 0);
 });
 
 test('projet hybride : carte violette, bâtiment neuf et dry run', { timeout: 120_000 }, async () => {
@@ -102,6 +101,7 @@ test('projet hybride : carte violette, bâtiment neuf et dry run', { timeout: 12
 
   const result = await runJob(job);
   assert.equal(result.status, 'dry_run');
+  assert.equal(result.dossierId, '1234567');
   assert.ok(result.videoPath?.endsWith('.webm'));
   assert.ok(result.videoBase64);
   const video = Buffer.from(result.videoBase64, 'base64');

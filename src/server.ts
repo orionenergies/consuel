@@ -62,7 +62,12 @@ app.post('/run', requireApiKey, async (req, res) => {
   logger.info('Run démarré', { plantCode: job.plantCode, projectType: job.projectType, debug: job.debug === true });
   try {
     const result = await runJob(job);
-    logger.info('Run terminé', { plantCode: job.plantCode, status: result.status, durationMs: result.durationMs });
+    logger.info('Run terminé', {
+      plantCode: job.plantCode,
+      dossierId: result.dossierId,
+      status: result.status,
+      durationMs: result.durationMs,
+    });
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -46,6 +46,8 @@ export class StepError extends Error {
 export interface RunResult {
   status: 'success' | 'dry_run';
   plantCode: string;
+  /** Identifiant à 7 chiffres lu dans l'URL du formulaire, après `/mes-dossiers/dossier/`. */
+  dossierId: string;
   durationMs: number;
   steps: { name: string; durationMs: number }[];
   finalUrl: string;
@@ -81,6 +83,11 @@ export function isHybrid(projectType: string): boolean {
 export function formatPower(power: number, inputType: string | null): string {
   const s = String(power);
   return inputType === 'number' ? s : s.replace('.', ',');
+}
+
+/** Sept chiffres qui suivent `/mes-dossiers/dossier/` dans l'URL du formulaire. */
+export function dossierIdFromUrl(url: string): string | undefined {
+  return url.match(/\/mes-dossiers\/dossier\/(\d{7})(?!\d)/)?.[1];
 }
 
 export async function runJob(job: Job): Promise<RunResult> {
@@ -216,7 +223,8 @@ export async function runJob(job: Job): Promise<RunResult> {
         await settle(p);
       });
 
-      await step('8. Formulaire de l\'attestation', async () => {
+      const dossierId = await step('8. Formulaire de l\'attestation', async () => {
+        let dossierId = dossierIdFromUrl(p.url());
         const typologie = typologieFor(job.projectType);
         logger.info('Attestation : typologie', { choix: typologie });
         await chooseOption(p, await selectControl(p, 'typologieTypeId'), [typologie]);
@@ -259,10 +267,20 @@ export async function runJob(job: Job): Promise<RunResult> {
         await fillField(p, 'nomAttestation', attestationName);
         await attendreModalPuissance('Enregistrer');
         logger.info('Attestation : Enregistrer');
+        dossierId = dossierIdFromUrl(p.url()) ?? dossierId;
         await clickByText(p, /^\s*enregistrer\s*$/i);
         await settle(p, 60_000);
+        dossierId = dossierIdFromUrl(p.url()) ?? dossierId;
+        if (!dossierId) {
+          throw new Error(`Identifiant de dossier introuvable dans l'URL du formulaire (${p.url()})`);
+        }
+        logger.info('Dossier enregistré', { dossierId, url: p.url() });
+        return dossierId;
       });
 
+      // v1 : le dossier est seulement enregistré, puis renvoyé pour être signé par un humain.
+      // Les étapes 9 à 11 (envoi, confirmation, signature) restent ici, désactivées.
+      /*
       await step('9. Envoi au Consuel', async () => {
         await attendreModalPuissance('case à envoyer');
         const rows = p.locator('.pagination-liste-element--ligne');
@@ -299,10 +317,12 @@ export async function runJob(job: Job): Promise<RunResult> {
         await settle(p, 60_000);
         await p.waitForTimeout(2_000);
       });
+      */
 
       return {
         status: dryRun ? 'dry_run' : 'success',
         plantCode: job.plantCode,
+        dossierId,
         durationMs: Date.now() - startedAt,
         steps,
         finalUrl: p.url(),

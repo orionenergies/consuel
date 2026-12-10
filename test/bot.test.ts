@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildVideoPayload, formatPower, isHybrid, typologieFor } from '../src/bot';
+import { buildVideoPayload, dossierIdFromUrl, formatPower, isHybrid, typologieFor } from '../src/bot';
 import { isAcceptedDre } from '../src/download';
 import { norm } from '../src/ionic';
 import { jobSchema } from '../src/schema';
@@ -30,6 +30,16 @@ test('le DRE doit être un PDF, un JPEG ou un PNG', () => {
   assert.equal(isAcceptedDre(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), true);
   assert.equal(isAcceptedDre(Buffer.from('<!DOCTYPE html><html>')), false);
   assert.equal(isAcceptedDre(Buffer.from('pas un fichier')), false);
+});
+
+test('identifiant de dossier dans l\'URL du formulaire', () => {
+  const base = 'https://www.monespaceconsuel.com/mes-dossiers/dossier/';
+  assert.equal(dossierIdFromUrl(`${base}1234567`), '1234567');
+  assert.equal(dossierIdFromUrl(`${base}1234567/attestation`), '1234567');
+  assert.equal(dossierIdFromUrl(`${base}1234567?suite=1`), '1234567');
+  assert.equal(dossierIdFromUrl(`${base}123456`), undefined);
+  assert.equal(dossierIdFromUrl(`${base}12345678`), undefined);
+  assert.equal(dossierIdFromUrl('https://www.monespaceconsuel.com/connexion'), undefined);
 });
 
 test('normalisation des libellés', () => {
