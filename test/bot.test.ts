@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildVideoPayload, formatPower, isHybrid, typologieFor } from '../src/bot';
+import { isAcceptedDre } from '../src/download';
 import { norm } from '../src/ionic';
 import { jobSchema } from '../src/schema';
 
@@ -21,6 +22,14 @@ test('format de la puissance', () => {
   assert.equal(formatPower(99.5, 'number'), '99.5');
   assert.equal(formatPower(99.5, 'text'), '99,5');
   assert.equal(formatPower(100, null), '100');
+});
+
+test('le DRE doit être un PDF, un JPEG ou un PNG', () => {
+  assert.equal(isAcceptedDre(Buffer.from('%PDF-1.4')), true);
+  assert.equal(isAcceptedDre(Buffer.from([0xff, 0xd8, 0xff, 0xd9])), true);
+  assert.equal(isAcceptedDre(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), true);
+  assert.equal(isAcceptedDre(Buffer.from('<!DOCTYPE html><html>')), false);
+  assert.equal(isAcceptedDre(Buffer.from('pas un fichier')), false);
 });
 
 test('normalisation des libellés', () => {

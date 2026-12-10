@@ -15,7 +15,7 @@ Requête `POST /run` avec un corps JSON :
 | `projectType`   | string   | Contient `Hybride` : carte violette. Contient `Construction` : bâtiment neuf. Contient `Rénovation` : bâtiment existant. Sinon : sans bâtiment |
 | `siteName`      | string   | Nom du site (`nomSite`)                                                 |
 | `spv`           | string   | Propriétaire (`proprietaireName`)                                       |
-| `dre`           | url      | URL http(s) du DRE (rapport de l'organisme d'inspection), téléchargé puis importé |
+| `dre`           | url      | URL http(s) du fichier DRE lui-même (PDF, PNG ou JPEG). Un lien de fiche Airtable renvoie une page HTML et est refusé |
 | `dryRun`        | boolean  | Optionnel. Si `true`, le bot s'arrête avant « Signer et envoyer »       |
 | `debug`         | boolean  | Optionnel. Si `true`, enregistre l'écran et renvoie la vidéo webm       |
 
